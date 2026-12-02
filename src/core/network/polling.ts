@@ -121,6 +121,10 @@ export class Polling {
     }
   }
 
+  get stopped() {
+    return this.abortController.signal.aborted
+  }
+
   stop() {
     this.abortController.abort()
   }

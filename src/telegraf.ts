@@ -111,6 +111,8 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
   private readonly options: Telegraf.Options<C>
   private webhookServer?: http.Server | https.Server
   private polling?: Polling
+  private launching = false
+  private stopRequested = false
   /** Set manually to avoid implicit `getMe` call in `launch` or `webhookCallback` */
   public botInfo?: tg.UserFromGetMe
   public telegram: Telegram
@@ -298,18 +300,31 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
   ) {
     const [cfg, onMe] =
       typeof config === 'function' ? [{}, config] : [config, onLaunch]
+    this.launching = true
+    this.stopRequested = false
+    try {
+      await this.doLaunch(cfg, onMe)
+    } finally {
+      this.launching = false
+    }
+  }
+
+  private async doLaunch(cfg: Telegraf.LaunchOptions, onMe?: () => void) {
     const drop_pending_updates = cfg.dropPendingUpdates
     const allowed_updates = cfg.allowedUpdates
     const webhook = cfg.webhook
 
     debug('Connecting to Telegram')
     this.botInfo ??= await this.telegram.getMe()
+    if (this.stopRequested) return debug('Launch cancelled by stop()')
     onMe?.()
     debug(`Launching @${this.botInfo.username}`)
 
     if (webhook === undefined) {
       await this.telegram.deleteWebhook({ drop_pending_updates })
+      if (this.stopRequested) return debug('Launch cancelled by stop()')
       debug('Bot started with long polling')
+      this.launching = false
       await this.startPolling(allowed_updates)
       return
     }
@@ -321,6 +336,8 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
 
     const { tlsOptions, port, host, cb, secretToken } = webhook
 
+    if (this.stopRequested) return debug('Launch cancelled by stop()')
+    this.launching = false
     this.startWebhook(domainOpts.path, tlsOptions, port, host, cb, secretToken)
 
     await this.telegram.setWebhook(domainOpts.url, {
@@ -335,9 +352,25 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
     debug(`Bot started with webhook @ ${domainOpts.url}`)
   }
 
+  /**
+   * `true` between a call to `launch()` and the matching `stop()`
+   * (or until polling ends with an error, or the webhook server closes).
+   */
+  get isRunning(): boolean {
+    if (this.launching) return !this.stopRequested
+    if (this.polling !== undefined && !this.polling.stopped) return true
+    return this.webhookServer?.listening ?? false
+  }
+
   stop(reason = 'unspecified') {
     debug('Stopping bot... Reason:', reason)
     // https://github.com/telegraf/telegraf/pull/1224#issuecomment-742693770
+    if (this.launching) {
+      // `launch()` has not started polling or the webhook server yet:
+      // make it bail out instead of failing with "Bot is not running!".
+      this.stopRequested = true
+      return
+    }
     if (this.polling === undefined && this.webhookServer === undefined) {
       throw new Error('Bot is not running!')
     }
@@ -372,4 +405,4 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
       debug('Finished processing update', update.update_id)
     }
   }
-}
+          }

@@ -364,3 +364,43 @@ test('ctx.entities() should return only requested entities', (t) => {
     },
   })
 })
+
+test('stop() right after launch() cancels the launch instead of throwing', async (t) => {
+  const bot = createBot()
+  let polled = false
+  bot.telegram.callApi = async (method) => {
+    if (method === 'getUpdates') polled = true
+    return true
+  }
+  const launched = bot.launch()
+  t.true(bot.isRunning)
+  t.notThrows(() => bot.stop('test'))
+  t.false(bot.isRunning)
+  await launched
+  t.false(polled)
+  t.false(bot.isRunning)
+})
+
+test('isRunning follows the polling lifecycle', async (t) => {
+  const bot = createBot()
+  t.false(bot.isRunning)
+  bot.telegram.callApi = (method, _data, signal) =>
+    method === 'getUpdates' && signal
+      ? new Promise((_resolve, reject) => {
+          signal?.signal.addEventListener('abort', () => {
+            const e = new Error('aborted')
+            e.name = 'AbortError'
+            reject(e)
+          })
+        })
+      : Promise.resolve(true)
+  const launched = bot.launch()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.true(bot.isRunning)
+  bot.stop('test')
+  t.false(bot.isRunning)
+  await launched
+  t.throws(() => new (require('../').Telegraf)().stop(), {
+    message: 'Bot is not running!',
+  })
+})

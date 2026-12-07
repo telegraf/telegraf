@@ -29,7 +29,7 @@ test('argsParser should act predictably', (t) => {
   t.deepEqual(
     //
     argsParser(`A "quick\\\\" fox"" jumps`),
-    ['A', 'quick\\', 'fox', ' jumps']
+    ['A', 'quick\\', 'fox', 'jumps']
   )
   t.deepEqual(
     //
@@ -40,6 +40,19 @@ test('argsParser should act predictably', (t) => {
     //
     argsParser(`-a="b"`),
     ['-a=', 'b']
+  )
+})
+
+test('argsParser should handle empty quotes', (t) => {
+  t.deepEqual(
+    //
+    argsParser(`A "" jumps over`),
+    ['A', 'jumps', 'over']
+  )
+  t.deepEqual(
+    //
+    argsParser(`A '' jumps over`),
+    ['A', 'jumps', 'over']
   )
 })
 

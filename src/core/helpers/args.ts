@@ -26,7 +26,8 @@ export function argsParser(
   let buf = ''
 
   function flush(to: number) {
-    if (done !== to) args.push(buf + str.slice(done, to)), (inside = undefined)
+    if (done !== to) args.push(buf + str.slice(done, to))
+    inside = undefined
     buf = ''
     done = to + 1
   }

@@ -58,6 +58,8 @@ export function argsParser(
   }
 
   if (done < str.length) flush(str.length)
+  // a trailing backslash escapes nothing, but the text before it is still an argument
+  else if (buf) args.push(buf)
 
   return args
 }

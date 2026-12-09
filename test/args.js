@@ -59,6 +59,24 @@ test('argsParser should not break newline preceeded by \\', (t) => {
   )
 })
 
+test('argsParser should keep the last argument before a trailing \\', (t) => {
+  t.deepEqual(
+    //
+    argsParser(`quick fox\\`),
+    ['quick', 'fox']
+  )
+  t.deepEqual(
+    //
+    argsParser(`quick "brown fox\\`),
+    ['quick', 'brown fox']
+  )
+  t.deepEqual(
+    //
+    argsParser(`quick \\`),
+    ['quick']
+  )
+})
+
 test('argsParser should respect text_mention and text_link', (t) => {
   t.deepEqual(
     //

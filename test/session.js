@@ -233,3 +233,31 @@ test('multiple sessions can be used independently without conflict', (t) =>
         .then(() => resolve(true))
     })
   ))
+
+test('a failing store does not poison later updates', async (t) => {
+  const bot = createBot()
+  bot.catch(() => {})
+
+  let getCalls = 0
+  const store = {
+    async get() {
+      getCalls++
+      if (getCalls === 1) throw new Error('store is down')
+      return { count: 41 }
+    },
+    async set() {},
+    async delete() {},
+  }
+  bot.use(session({ store }))
+
+  const seen = []
+  bot.on('message', (ctx) => {
+    seen.push(ctx.session.count)
+  })
+
+  await bot.handleUpdate(fixtures.update.message.text())
+  await bot.handleUpdate(fixtures.update.message.text())
+
+  t.is(getCalls, 2)
+  t.deepEqual(seen, [41])
+})

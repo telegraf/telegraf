@@ -233,3 +233,40 @@ test('multiple sessions can be used independently without conflict', (t) =>
         .then(() => resolve(true))
     })
   ))
+
+test('a failed store get does not poison later updates for the same key', async (t) => {
+  let gets = 0
+  const map = new Map()
+  const store = {
+    async get(key) {
+      gets++
+      if (gets === 1) throw new Error('store unavailable')
+      return map.get(key)
+    },
+    async set(key, value) {
+      map.set(key, value)
+    },
+    async delete(key) {
+      map.delete(key)
+    },
+  }
+  const middleware = session({ store, defaultSession: () => ({ count: 0 }) })
+  const makeCtx = (update_id) => ({
+    update: { update_id },
+    from: { id: 1 },
+    chat: { id: 2 },
+  })
+
+  await t.throwsAsync(middleware(makeCtx(1), async () => {}), {
+    message: 'store unavailable',
+  })
+
+  // the next update for the same session key must retry the store,
+  // not replay the first failure forever
+  const ctx = makeCtx(2)
+  await middleware(ctx, async () => {
+    ctx.session.count++
+  })
+  t.is(gets, 2)
+  t.deepEqual(map.get('1:2'), { count: 1 })
+})

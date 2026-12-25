@@ -101,9 +101,16 @@ export function session<
       }
       // synchronously store promise so concurrent requests can share response
       concurrents.set(key, promise)
-      const upstream = await promise
-      // all concurrent awaits will have promise in their closure, safe to remove now
-      concurrents.delete(key)
+      let upstream: S | undefined
+      try {
+        upstream = await promise
+      } finally {
+        // all concurrent awaits will have promise in their closure, safe to
+        // remove now; this must also happen when the store rejects, or the
+        // rejected promise stays cached and every later update for this key
+        // replays the same failure instead of retrying the store
+        if (concurrents.get(key) === promise) concurrents.delete(key)
+      }
       debug(`(${updId}) updating cache`)
       // another request may have beaten us to the punch
       const c = cache.get(key)

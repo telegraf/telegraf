@@ -140,7 +140,7 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
         else {
           const token = req.headers[TOKEN_HEADER] as string
           if (safeCompare(this.secretToken, token)) return true
-          else debug('Secret token does not match:', token, this.secretToken)
+          else debug('Secret token does not match')
         }
       } else debug('Path does not match:', req.url, this.path)
     } else debug('Unexpected request method, not POST. Received:', req.method)

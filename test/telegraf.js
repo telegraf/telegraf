@@ -324,6 +324,43 @@ test('should deterministically generate `secretPathComponent`', (t) => {
   t.notDeepEqual(foo.secretPathComponent(), bar.secretPathComponent())
 })
 
+test.serial('should not log webhook secret tokens when they do not match', (t) => {
+  const debug = require('debug')
+  const secretToken = 'configured-secret-token'
+  const receivedToken = 'received-secret-token'
+  const chunks = []
+  const write = process.stderr.write
+  const previousNamespaces = debug.disable()
+  debug.enable('telegraf:webhook')
+  process.stderr.write = (chunk) => {
+    chunks.push(String(chunk))
+    return true
+  }
+
+  try {
+    const bot = createBot()
+    const filter = bot.webhookFilter.bind({
+      hookPath: '/hook',
+      path: '/hook',
+      secretToken,
+    })
+    const accepted = filter({
+      method: 'POST',
+      url: '/hook',
+      headers: { 'x-telegram-bot-api-secret-token': receivedToken },
+    })
+    t.false(accepted)
+  } finally {
+    process.stderr.write = write
+    debug.enable(previousNamespaces)
+  }
+
+  const output = chunks.join('')
+  t.true(output.includes('Secret token does not match'))
+  t.false(output.includes(secretToken))
+  t.false(output.includes(receivedToken))
+})
+
 test('ctx.entities() should return entities from message', (t) => {
   const bot = createBot()
   bot.on('message', (ctx) => {

@@ -40,11 +40,11 @@ export default function generateWebhook(
         if (typeof body === 'string') body = JSON.parse(body)
         update = body
       } else {
-        let body = ''
-        // parse each buffer to string and append to body
-        for await (const chunk of req) body += String(chunk)
-        // parse body to object
-        update = JSON.parse(body)
+        const chunks: Buffer[] = []
+        for await (const chunk of req)
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+        // decode once, so multibyte characters split across chunks survive
+        update = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       }
     } catch (error: unknown) {
       // if any of the parsing steps fails, give up and respond with error

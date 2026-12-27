@@ -364,3 +364,33 @@ test('ctx.entities() should return only requested entities', (t) => {
     },
   })
 })
+
+test.serial('webhook filter does not log secret tokens', (t) => {
+  const debug = require('debug')
+  const bot = createBot(TOKEN)
+  const secretToken = 'expected-secret-token'
+  const receivedToken = 'received-secret-token'
+  let output = ''
+  const originalWrite = process.stderr.write
+  debug.enable('telegraf:webhook')
+  process.stderr.write = (chunk) => {
+    output += chunk
+    return true
+  }
+  try {
+    const accepted = bot.webhookFilter.call(
+      { path: '/hook', secretToken },
+      {
+        method: 'POST',
+        url: '/hook',
+        headers: { 'x-telegram-bot-api-secret-token': receivedToken },
+      }
+    )
+    t.false(accepted)
+  } finally {
+    process.stderr.write = originalWrite
+    debug.disable()
+  }
+  t.false(output.includes(secretToken))
+  t.false(output.includes(receivedToken))
+})

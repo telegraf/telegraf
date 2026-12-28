@@ -193,6 +193,30 @@ test('should handle webhook response', async (t) => {
   })
 })
 
+test('should carry bot.telegram instrumentation into ctx.telegram', async (t) => {
+  const { calls, fetch } = fixtures.fetch.recorder()
+  const bot = createBot(TOKEN, { fetch })
+  let instrumented = 0
+  const original = Object.getPrototypeOf(bot.telegram).sendMessage
+  bot.telegram.sendMessage = function (...args) {
+    instrumented++
+    return original.apply(this, args)
+  }
+  bot.on('message', async (ctx) => {
+    t.not(ctx.telegram, bot.telegram)
+    await ctx.reply('bar')
+    // Per-update state stays on the per-update client.
+    ctx.telegram.webhookReply = false
+    ctx.telegram.sendMessage = async () => 'patched for one update'
+  })
+  await bot.handleUpdate({ message: BaseTextMessage })
+  t.is(instrumented, 1)
+  t.is(calls.length, 1)
+  t.true(bot.telegram.webhookReply)
+  await bot.handleUpdate({ message: BaseTextMessage })
+  t.is(instrumented, 2)
+})
+
 test('should respect webhookReply option', async (t) => {
   const bot = createBot(null, { webhookReply: false })
   bot.catch((err) => {

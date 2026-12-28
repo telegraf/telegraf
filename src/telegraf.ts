@@ -355,6 +355,16 @@ export class Telegraf<C extends Context = Context> extends Composer<C> {
       await (this.botInfoCall ??= this.telegram.getMe()))
     debug('Processing update', update.update_id)
     const tg = new Telegram(this.token, this.telegram.options, webhookResponse)
+    // Carry instrumentation installed on `bot.telegram` (own properties such
+    // as a wrapped `callApi` or `sendMessage`) into this update's client, so
+    // it also runs for `ctx.reply` and friends. `token`, `options` and the
+    // webhook `response` stay per-update: copying `options` would let
+    // `ctx.telegram.webhookReply = false` leak into later updates.
+    for (const key of Reflect.ownKeys(this.telegram)) {
+      if (key === 'token' || key === 'options' || key === 'response') continue
+      const descriptor = Object.getOwnPropertyDescriptor(this.telegram, key)
+      if (descriptor) Object.defineProperty(tg, key, descriptor)
+    }
     const TelegrafContext = this.options.contextType
     const ctx = new TelegrafContext(update, tg, this.botInfo)
     Object.assign(ctx, this.context)
